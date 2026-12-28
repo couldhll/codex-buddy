@@ -112,9 +112,11 @@ def supervise_bridge() -> int:
     signal.signal(signal.SIGTERM, request_shutdown)
     signal.signal(signal.SIGINT, request_shutdown)
 
+    # The first worker may run before start_bridge() finishes writing bridge.pid.
+    env = dict(os.environ, CODEX_USAGE_STICK_SUPERVISOR_PID=str(os.getpid()))
     while not SHUTDOWN:
         cfg = load_config()
-        proc = subprocess.Popen(bridge_command(cfg), cwd=str(PLUGIN_ROOT))
+        proc = subprocess.Popen(bridge_command(cfg), cwd=str(PLUGIN_ROOT), env=env)
         while proc.poll() is None:
             if SHUTDOWN:
                 proc.terminate()

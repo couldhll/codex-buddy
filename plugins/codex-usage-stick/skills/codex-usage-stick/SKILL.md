@@ -21,10 +21,10 @@ Use this skill when the user asks about the Codex Usage Stick bridge, BLE usage 
 Resolve the plugin root from this skill file, then use:
 
 ```sh
-python3 <plugin-root>/scripts/start_bridge.py --status
-python3 <plugin-root>/scripts/start_bridge.py --stop
-python3 <plugin-root>/scripts/start_bridge.py
-python3 <plugin-root>/scripts/start_bridge.py --foreground
+/bin/sh "<plugin-root>/scripts/python.sh" "<plugin-root>/scripts/start_bridge.py" --status
+/bin/sh "<plugin-root>/scripts/python.sh" "<plugin-root>/scripts/start_bridge.py" --stop
+/bin/sh "<plugin-root>/scripts/python.sh" "<plugin-root>/scripts/start_bridge.py"
+/bin/sh "<plugin-root>/scripts/python.sh" "<plugin-root>/scripts/start_bridge.py" --foreground
 ```
 
 For hook diagnostics:
@@ -36,7 +36,7 @@ tail -n 80 ~/.codex/codex-usage-bridge/bridge.log
 
 ## Troubleshooting Order
 
-1. Check `--status`.
+1. Check `--status` and verify recent successful sends. The supervised macOS bridge normally restarts a stuck worker after 60 seconds.
 2. Check `hook.log`; if it has no new line after a prompt is submitted, the plugin hook was not loaded or trusted by Codex.
 3. Check `bridge.log`; if hook fired but bridge did not connect, inspect BLE scan/name/address config.
 4. If a local marketplace was updated while Codex was already open, ask the user to restart Codex or reinstall the local marketplace entry.

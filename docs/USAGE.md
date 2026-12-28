@@ -9,20 +9,13 @@ installing the Codex plugin, and checking the BLE bridge.
 - USB-C cable with data support.
 - macOS with Codex installed.
 - PlatformIO Core.
-- Python 3.
-- Python package `bleak`.
-
-Install the Python dependency:
-
-```bash
-python3 -m pip install bleak
-```
+- Python 3.10 or later. The installer sets up the Bluetooth dependency.
 
 ## 1. Clone The Project
 
 ```bash
-git clone https://github.com/openelab-commits/codex-desktop-buddy.git
-cd codex-desktop-buddy
+git clone https://github.com/couldhll/codex-buddy.git
+cd codex-buddy
 ```
 
 If you downloaded a ZIP instead, open a terminal in the extracted project
@@ -78,7 +71,7 @@ of the box.
 Use your own character folder:
 
 ```bash
-cd codex-desktop-buddy
+cd codex-buddy
 mkdir -p ./data/characters
 rm -rf ./data/characters/MyPet
 cp -R /Users/you/Downloads/MyPet ./data/characters/MyPet
@@ -93,85 +86,54 @@ missing or empty.
 
 ## 5. Install The Codex Plugin
 
-In Codex, open:
+On macOS, start with Python 3.10 or later (with `venv` and `pip`) and a recent
+Codex CLI or desktop app that supports `codex plugin add`. If your StickS3
+already runs the Codex Buddy firmware, you can skip flashing it again.
 
-```text
-Settings -> Plugins -> Add plugin marketplace
+Keep the checkout in a permanent folder. Double-click `install.command` in
+Finder or run this from the checkout.
+
+```sh
+./install.command
 ```
 
-Fill the dialog like this:
+The installer creates or reuses `~/.codex/codex-usage-stick-venv`, installs
+Bleak there, registers this checkout as a local marketplace and installs
+**Codex Usage Stick**. It leaves the system Python, hook trust and login
+items unchanged. Run it again from the same directory after pulling updates.
 
-```text
-Source:
-openelab-commits/codex-desktop-buddy
+To use a Git marketplace instead, run `./install.command --deps-only` once.
+In Codex, add `couldhll/codex-buddy` at ref `main` and install **Codex Usage
+Stick**. Choose one installation method. The launcher also recognizes a
+compatible Python on PATH with Bleak already installed.
 
-Git ref:
-main
+### Updating from an earlier release
+
+Before upgrading, stop the old bridge from its repository checkout with
+the Python interpreter you used to install it. If you used the dedicated
+environment, run the following command.
+
+```sh
+"$HOME/.codex/codex-usage-stick-venv/bin/python" plugins/codex-usage-stick/scripts/start_bridge.py --stop
 ```
 
-If you are using a fork, replace the source with your own GitHub `owner/repo`.
+Install the update and review the changed hooks in Codex. Editing files in
+the plugin cache can invalidate that review.
 
-The repo root contains `.agents/plugins/marketplace.json`, so Codex can load the
-plugin marketplace directly from the repository root.
+## 6. Review The Hooks
 
-### CLI Fallback
+Reopen Codex and review the hooks for `codex-usage-stick`. In the CLI, open
+[`/hooks`](https://developers.openai.com/codex/hooks/). A changed plugin may
+require a new review. The hooks are already included.
 
-If the UI flow is unavailable, use:
+- `SessionStart` starts the bridge when a session opens.
+- `UserPromptSubmit` checks that it is running when you send a message.
+- `PermissionRequest` optionally forwards approval prompts to the StickS3.
+  Leave it disabled if you only want the display.
 
-```bash
-/Applications/Codex.app/Contents/Resources/codex plugin marketplace add openelab-commits/codex-desktop-buddy --ref main
-```
-
-For local development from a cloned repo, use the local folder path:
-
-```bash
-/Applications/Codex.app/Contents/Resources/codex plugin marketplace add /Users/you/codex-desktop-buddy
-```
-
-### Enable Plugin Hooks
-
-Enable plugin hooks:
-
-```bash
-/Applications/Codex.app/Contents/Resources/codex features enable plugin_hooks
-```
-
-Check the feature state:
-
-```bash
-/Applications/Codex.app/Contents/Resources/codex features list | grep -E "hooks|plugin_hooks"
-```
-
-Expected:
-
-```text
-hooks          true
-plugin_hooks  true
-```
-
-If the plugin is not enabled automatically, add this to `~/.codex/config.toml`:
-
-```toml
-[plugins."codex-usage-stick@codex-usage-stick-marketplace"]
-enabled = true
-```
-
-Restart Codex after changing plugin settings.
-
-## 6. Trust The Hook
-
-Codex may show a hook trust prompt for each project or session. Approve the
-hook if the path points to this plugin.
-
-The hook runs:
-
-```text
-plugins/codex-usage-stick/scripts/hook_entry.py
-```
-
-It writes a diagnostic record and starts the local background BLE bridge. The
-bridge reads local Codex usage files and sends compact usage numbers to the
-StickS3 over BLE.
+Enable Bluetooth, turn on the StickS3 and send a message in Codex. Allow
+Bluetooth access if prompted. On first pairing, enter the code shown on your
+StickS3 on the Mac. Use one nearby StickS3 during initial setup.
 
 ## 7. Trigger The Bridge
 
@@ -206,31 +168,31 @@ sent {"state":"busy","tokens":...,"primary":...,"secondary":...}
 Check status:
 
 ```bash
-python3 plugins/codex-usage-stick/scripts/start_bridge.py --status
+"$HOME/.codex/codex-usage-stick-venv/bin/python" plugins/codex-usage-stick/scripts/start_bridge.py --status
 ```
 
 Start or reuse the background bridge:
 
 ```bash
-python3 plugins/codex-usage-stick/scripts/start_bridge.py
+"$HOME/.codex/codex-usage-stick-venv/bin/python" plugins/codex-usage-stick/scripts/start_bridge.py
 ```
 
 Run in the foreground:
 
 ```bash
-python3 plugins/codex-usage-stick/scripts/start_bridge.py --foreground
+"$HOME/.codex/codex-usage-stick-venv/bin/python" plugins/codex-usage-stick/scripts/start_bridge.py --foreground
 ```
 
 Stop the background bridge:
 
 ```bash
-python3 plugins/codex-usage-stick/scripts/start_bridge.py --stop
+"$HOME/.codex/codex-usage-stick-venv/bin/python" plugins/codex-usage-stick/scripts/start_bridge.py --stop
 ```
 
 Run the raw bridge:
 
 ```bash
-python3 tools/codex_usage_ble_bridge.py --verbose --no-approval-proxy
+"$HOME/.codex/codex-usage-stick-venv/bin/python" tools/codex_usage_ble_bridge.py --verbose --no-approval-proxy
 ```
 
 ## Configuration
@@ -270,14 +232,21 @@ look for:
 
 If it does not appear:
 
-1. Confirm `plugin_hooks` is enabled.
-2. Restart Codex.
-3. Trust the hook when Codex asks.
-4. Confirm the plugin is enabled in `~/.codex/config.toml`.
+1. Confirm Codex Usage Stick is enabled.
+2. Review the hooks with `/hooks` in the Codex CLI and reopen Codex.
 
-### Codex warns that async hooks are not supported
+### Wake and reconnect
 
-Update to this version. The plugin hooks in this repo do not use `async`.
+The supervised macOS bridge uses a 60-second deadline by default. Only a
+complete usage write resets the timer. If Bluetooth stalls after sleep,
+the worker exits and the supervisor restarts it. Allow extra time for
+scanning and connecting. Longer custom intervals or connection timeouts
+extend the deadline. The device must be powered on and in range.
+
+Look for `[watchdog] Usage send deadline: 60s` followed by fresh `sent`
+entries in `~/.codex/codex-usage-bridge/bridge.log`. A running supervisor
+alone does not confirm delivery. Foreground runs, explicit pairing,
+single sends and dry runs do not enable the watchdog.
 
 ### StickS3 stays on waiting
 
@@ -285,13 +254,13 @@ Update to this version. The plugin hooks in this repo do not use `async`.
 2. Confirm the bridge is running:
 
    ```bash
-   python3 plugins/codex-usage-stick/scripts/start_bridge.py --status
+   "$HOME/.codex/codex-usage-stick-venv/bin/python" plugins/codex-usage-stick/scripts/start_bridge.py --status
    ```
 
-3. Run the foreground bridge:
+3. Stop any running bridge with `--stop` before trying a foreground run.
 
    ```bash
-   python3 plugins/codex-usage-stick/scripts/start_bridge.py --foreground
+   "$HOME/.codex/codex-usage-stick-venv/bin/python" plugins/codex-usage-stick/scripts/start_bridge.py --foreground
    ```
 
 4. If the device is not found, increase `scan_timeout` or set `address` in

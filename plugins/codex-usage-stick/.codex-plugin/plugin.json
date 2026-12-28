@@ -1,12 +1,12 @@
 {
   "name": "codex-usage-stick",
-  "version": "0.4.0",
+  "version": "0.4.1",
   "description": "Automatically starts a BLE bridge that sends Codex usage to an M5Stack StickS3 display.",
   "author": {
     "name": "Hugo Makerhund"
   },
-  "homepage": "https://github.com/openelab-commits/claude-desktop-buddy-GIF",
-  "repository": "https://github.com/openelab-commits/claude-desktop-buddy-GIF",
+  "homepage": "https://github.com/couldhll/codex-buddy",
+  "repository": "https://github.com/couldhll/codex-buddy",
   "license": "MIT",
   "keywords": [
     "codex",
@@ -27,9 +27,9 @@
       "Interactive",
       "Read"
     ],
-    "websiteURL": "https://github.com/openelab-commits/claude-desktop-buddy-GIF",
-    "privacyPolicyURL": "https://github.com/openelab-commits/claude-desktop-buddy-GIF",
-    "termsOfServiceURL": "https://github.com/openelab-commits/claude-desktop-buddy-GIF",
+    "websiteURL": "https://github.com/couldhll/codex-buddy",
+    "privacyPolicyURL": "https://github.com/couldhll/codex-buddy",
+    "termsOfServiceURL": "https://github.com/couldhll/codex-buddy",
     "defaultPrompt": [
       "Check my Codex Usage Stick bridge status"
     ],

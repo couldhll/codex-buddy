@@ -14,8 +14,11 @@ import argparse
 import asyncio
 import contextlib
 import json
+import math
+import os
 import select
 import shutil
+import signal
 import sqlite3
 import subprocess
 import sys
@@ -37,6 +40,7 @@ NUS_RX_UUID = "6e400002-b5a3-f393-e0a9-e50e24dcca9e"
 NUS_TX_UUID = "6e400003-b5a3-f393-e0a9-e50e24dcca9e"
 DEFAULT_CODEX_HOME = Path.home() / ".codex"
 DEFAULT_CODEX_APP_CLI = Path("/Applications/Codex.app/Contents/Resources/codex")
+CHATGPT_APP_CLI = Path("/Applications/ChatGPT.app/Contents/Resources/codex-cli/CodexCLI.app/Contents/MacOS/codex")
 STATE_DIR = Path.home() / ".codex" / "codex-usage-bridge"
 DEFAULT_HOOK_APPROVAL_SOCK = STATE_DIR / "approval.sock"
 SNAPSHOT_CACHE_PATH = STATE_DIR / "last_usage_snapshot.json"
@@ -284,8 +288,9 @@ def codex_cli_path(args: argparse.Namespace) -> Path | None:
     found = shutil.which("codex")
     if found:
         return Path(found)
-    if DEFAULT_CODEX_APP_CLI.exists():
-        return DEFAULT_CODEX_APP_CLI
+    for path in (DEFAULT_CODEX_APP_CLI, CHATGPT_APP_CLI):
+        if path.is_file() and os.access(path, os.X_OK):
+            return path
     return None
 
 
@@ -877,11 +882,8 @@ class CodexApprovalProxy:
         if self.args.no_approval_proxy:
             return
 
-        codex_cli = self.args.codex_cli
-        if not codex_cli:
-            found = shutil.which("codex")
-            codex_cli = Path(found) if found else DEFAULT_CODEX_APP_CLI
-        if not codex_cli.exists():
+        codex_cli = codex_cli_path(self.args)
+        if not codex_cli or not codex_cli.exists():
             print(
                 f"[approval] codex CLI not found at {codex_cli}; approval proxy disabled",
                 file=sys.stderr,
@@ -1229,7 +1231,31 @@ async def send_usage_update(
             )
 
 
-async def bridge_loop(args: argparse.Namespace) -> None:
+def _usage_deadline(args: argparse.Namespace) -> int:
+    # Only the installed supervisor can start a replacement worker.
+    if not hasattr(signal, "SIGALRM") or args.once or args.dry_run or args.pair or args.test_approval:
+        return 0
+    try:
+        # Older supervisors only record the PID on disk.
+        owner = os.environ.get("CODEX_USAGE_STICK_SUPERVISOR_PID")
+        supervisor = int(owner if owner is not None else (STATE_DIR / "bridge.pid").read_text())
+    except (OSError, ValueError):
+        return 0
+    if supervisor <= 1 or supervisor != os.getppid():
+        return 0
+    startup = 2 * args.scan_timeout + args.connect_timeout + args.appserver_timeout
+    return max(60, math.ceil(startup + 15), math.ceil(args.interval + args.appserver_timeout + 25))
+
+
+def _stalled_worker(_signum: int, _frame: object) -> None:
+    # A wedged BLE disconnect or executor can also block asyncio.run() cleanup.
+    try:
+        os.write(2, b"[watchdog] Usage send timed out. Exiting for supervised reconnect.\n")
+    finally:
+        os._exit(124)
+
+
+async def bridge_loop(args: argparse.Namespace, watchdog_seconds: int = 0) -> None:
     setattr(find_device, "debug_scan", args.debug_scan)
     tracker = ActivityTracker()
     if args.dry_run:
@@ -1250,6 +1276,12 @@ async def bridge_loop(args: argparse.Namespace) -> None:
 
         ble = BleSession(args, client)
         await ble.start_notify()
+        if watchdog_seconds:
+            # Finish any truncated line and retire the old worker's prompt
+            # before accepting new requests. This sends no approval decision.
+            await client.write_gatt_char(
+                NUS_RX_UUID, b'\n{"prompt":null}\n', response=not args.no_response
+            )
         approvals = CodexApprovalProxy(args, ble)
         await approvals.start_ipc_server()
         await approvals.start()
@@ -1259,6 +1291,8 @@ async def bridge_loop(args: argparse.Namespace) -> None:
         async def usage_runner() -> None:
             while True:
                 await send_usage_update(args, tracker, ble, approvals)
+                if watchdog_seconds:
+                    signal.alarm(watchdog_seconds)
                 if args.once:
                     return
                 await asyncio.sleep(args.interval)
@@ -1374,13 +1408,23 @@ def main() -> int:
         print("Missing dependency: bleak. Install with `python3 -m pip install bleak`.", file=sys.stderr)
         return 2
 
+    watchdog_seconds = _usage_deadline(args)
+    if watchdog_seconds:
+        previous_handler = signal.signal(signal.SIGALRM, _stalled_worker)
+        signal.alarm(watchdog_seconds)
+        if args.verbose:
+            print(f"[watchdog] Usage send deadline: {watchdog_seconds}s", file=sys.stderr, flush=True)
     try:
-        asyncio.run(bridge_loop(args))
+        asyncio.run(bridge_loop(args, watchdog_seconds))
     except KeyboardInterrupt:
         return 130
     except Exception as exc:
         print(f"codex_usage_ble_bridge: {exc}", file=sys.stderr)
         return 1
+    finally:
+        if watchdog_seconds:
+            signal.alarm(0)
+            signal.signal(signal.SIGALRM, previous_handler)
     return 0
 
 
